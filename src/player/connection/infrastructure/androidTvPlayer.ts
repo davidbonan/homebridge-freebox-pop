@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import tls from 'node:tls';
 import type { Logging } from 'homebridge';
 import { discoverPlayers } from '../../discovery/playerDiscovery.ts';
-import type { PlayerCredentials } from '../../pairedPlayerFile.ts';
+import type { PairedPlayer, PlayerCredentials } from '../../pairedPlayerFile.ts';
 import { PlayerAddress } from '../domain/playerAddress.ts';
 import { PlayerTimeout, PlayerUnreachable } from '../domain/player.ts';
 import type { Player, PlayerKey, PlayerState, Wait } from '../domain/player.ts';
@@ -20,7 +20,8 @@ const UNREACHABLE: PlayerState = { isReady: false, isPowered: false, foregroundA
 export class AndroidTvPlayer implements Player {
   private readonly address: PlayerAddress;
   private answeredHost: string;
-  private readonly credentials: PlayerCredentials;
+  private credentials: PlayerCredentials;
+  private readonly readCredentials: () => Promise<PlayerCredentials | undefined>;
   private readonly log: Logging;
   private readonly changes = new EventEmitter();
   private socket: tls.TLSSocket | undefined;
@@ -28,11 +29,13 @@ export class AndroidTvPlayer implements Player {
   private reconnectDelayMs = RECONNECT_MIN_MS;
   private reconnectTimer: NodeJS.Timeout | undefined;
   private isClosed = false;
+  private reportedFailure: string | undefined;
 
-  constructor(host: string, credentials: PlayerCredentials, log: Logging) {
-    this.address = new PlayerAddress(host);
-    this.answeredHost = host;
-    this.credentials = credentials;
+  constructor(pairedPlayer: PairedPlayer, readCredentials: () => Promise<PlayerCredentials | undefined>, log: Logging) {
+    this.address = new PlayerAddress(pairedPlayer.host);
+    this.answeredHost = pairedPlayer.host;
+    this.credentials = pairedPlayer.credentials;
+    this.readCredentials = readCredentials;
     this.log = log;
   }
 
@@ -49,7 +52,7 @@ export class AndroidTvPlayer implements Player {
       pending = rest;
       this.receiveFrames(socket, frames);
     });
-    socket.on('error', (error) => this.log.debug(`Player ${this.address.host()}: ${error.message}`));
+    socket.on('error', (error) => this.reportFailure(error.message));
     socket.on('close', () => this.reconnectLater());
   }
 
@@ -139,6 +142,7 @@ export class AndroidTvPlayer implements Player {
   // ready only once the power state is known: POWER is a toggle, sent blind it would switch a running player off
   private markReady(isPowered: boolean): void {
     if (!this.current.isReady) this.log.info(`Player ${this.address.host()} connected`);
+    this.reportedFailure = undefined;
     this.address.markAnswered();
     this.noticeMove();
     this.reconnectDelayMs = RECONNECT_MIN_MS;
@@ -174,8 +178,28 @@ export class AndroidTvPlayer implements Player {
 
   private connectLater(): void {
     if (this.isClosed) return;
-    this.reconnectTimer = setTimeout(() => this.connect(), this.reconnectDelayMs);
+    this.reconnectTimer = setTimeout(() => void this.renewCredentialsThenConnect(), this.reconnectDelayMs);
     this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, RECONNECT_MAX_MS);
+  }
+
+  // pairing again from the settings page replaces the keys the player accepts
+  private async renewCredentialsThenConnect(): Promise<void> {
+    const onFile = await this.readCredentials().catch((error: unknown) => {
+      this.log.warn('Could not read the player pairing, keeping the current one', error);
+      return undefined;
+    });
+    if (onFile && onFile.cert !== this.credentials.cert) {
+      this.log.info('Player pairing renewed, connecting with it');
+      this.credentials = onFile;
+    }
+    if (!this.isClosed) this.connect();
+  }
+
+  // a dead link retries every few seconds: each failure is told once per outage
+  private reportFailure(message: string): void {
+    if (message === this.reportedFailure) return;
+    this.reportedFailure = message;
+    this.log.warn(`Player ${this.address.host()}: ${message}`);
   }
 
   private update(state: PlayerState): void {

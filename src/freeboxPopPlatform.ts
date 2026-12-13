@@ -6,7 +6,7 @@ import { ExclusiveCommands } from './player/connection/domain/exclusiveCommands.
 import type { Player } from './player/connection/domain/player.ts';
 import type { CommandRun } from './player/connection/domain/retriedCommand.ts';
 import { AndroidTvPlayer } from './player/connection/infrastructure/androidTvPlayer.ts';
-import { readPairedPlayer, writePairedPlayer } from './player/pairedPlayerFile.ts';
+import { readPairedCredentials, readPairedPlayer, writePairedHost } from './player/pairedPlayerFile.ts';
 
 export const PLUGIN_NAME = 'homebridge-freebox-pop';
 export const PLATFORM_NAME = 'FreeboxPop';
@@ -46,9 +46,9 @@ export class FreeboxPopPlatform implements DynamicPlatformPlugin {
     const pairedPlayer = await readPairedPlayer(storagePath);
     if (!pairedPlayer) return this.log.error('Not paired with a player yet: open the plugin settings to pair');
 
-    const player = new AndroidTvPlayer(pairedPlayer.host, pairedPlayer.credentials, this.log);
+    const player = new AndroidTvPlayer(pairedPlayer, () => readPairedCredentials(storagePath), this.log);
     player.onMove((host) => {
-      writePairedPlayer(storagePath, { ...pairedPlayer, host }).catch((error) => this.log.error('Could not save the player address', error));
+      writePairedHost(storagePath, host).catch((error) => this.log.error('Could not save the player address', error));
     });
     player.connect();
     this.api.on('shutdown', () => player.close());

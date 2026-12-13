@@ -27,3 +27,13 @@ export async function readPairedPlayer(storagePath: string): Promise<PairedPlaye
 export async function writePairedPlayer(storagePath: string, player: PairedPlayer): Promise<void> {
   await writeFile(pairedPlayerPath(storagePath), JSON.stringify(player), { mode: 0o600 });
 }
+
+export async function readPairedCredentials(storagePath: string): Promise<PlayerCredentials | undefined> {
+  return (await readPairedPlayer(storagePath))?.credentials;
+}
+
+// keeps the credentials on file: the settings page may have paired again since this process started
+export async function writePairedHost(storagePath: string, host: string): Promise<void> {
+  const pairedPlayer = await readPairedPlayer(storagePath);
+  if (pairedPlayer) await writePairedPlayer(storagePath, { ...pairedPlayer, host });
+}
