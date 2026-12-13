@@ -2,7 +2,7 @@
 
 Homebridge plugin for a **Freebox Pop player**. It exposes one HomeKit switch per TV channel and a television that the iPhone remote can drive. Turning a channel switch on wakes the player and tunes it to that channel, so a HomeKit automation can say "at 8 pm, put TF1 on"; turning the television off puts the player to sleep.
 
-It is built to be left alone: the connection to the player is kept alive and repaired in the background, and every command is retried until it is confirmed.
+It is built to be left alone: the connection to the player is kept alive and repaired in the background, the player is followed when the box gives it a new address, and every command is retried until it is confirmed.
 
 > **Status: prototype.** Pairing, network search, channel switching and the iPhone remote are confirmed on a real Freebox Pop. See [Not yet validated](#not-yet-validated) for what is left.
 
@@ -44,7 +44,6 @@ HomeKit only accepts a television outside the bridge, so it has to be added once
 
 - Homebridge 1.8 or 2.x, Node.js 22.18 or newer.
 - A Freebox Pop player (Android TV) on the same network as Homebridge.
-- **A static DHCP lease** for the player, so its address never changes.
 - **Light standby** ("veille légère") on the player. In deep standby the player leaves the network and nothing can wake it.
 - HDMI-CEC enabled on the player if you want the TV itself to turn on with it.
 
@@ -69,6 +68,8 @@ Open the plugin settings in the Homebridge UI. Everything is done from that scre
 3. Type the code and click **Confirm**. The screen now reads "Paired with …".
 
 A wrong code ends the attempt: click **Pair** again to get a new one. The pairing (player address and keys) is stored in `freebox-pop-player.json` in the Homebridge storage folder, not in `config.json`.
+
+When the player stops answering at its address, the plugin searches the network for players and tries each one announced with the pairing keys: only the paired player accepts them. The new address is saved to `freebox-pop-player.json`.
 
 **2. Add your channels**
 
@@ -110,7 +111,8 @@ All messages are in the Homebridge log, prefixed with `[FreeboxPop]`.
 |---|---|
 | `Not paired with a player yet` | Pair from the plugin settings, then restart Homebridge. |
 | `Player … connection lost, reconnecting` | Normal when the player sleeps deeply or reboots. Reconnection is automatic. |
-| `attempt N failed, retrying` + `player unreachable` | The player is off the network: check standby mode and the IP address. |
+| `Player moved from … to …` | The box gave the player a new address. It is used and saved from now on. |
+| `attempt N failed, retrying` + `player unreachable` | The player is off the network: check that it is plugged in and in light standby. |
 | `gave up` + `OQEE did not come to the foreground` | The link was sent but OQEE did not open. |
 
 ## Not yet validated
@@ -118,7 +120,7 @@ All messages are in the Homebridge log, prefixed with `[FreeboxPop]`.
 - **The television's volume buttons and inputs.** The remote drives the player, but these two have not been checked one by one.
 - **Turning the television on after a night of standby.** It opens a channel the way a channel switch does, which is known to turn the TV on, but the power button itself has not been checked yet.
 
-Confirmed on a real player: the channel link `https://oq.ee/channel/<id>/play` (the format from [Freebox bug 37971](https://dev.freebox.fr/bugs/task/37971)), the on-screen app report, the network search, putting the player to sleep, waking after a night in light standby, and the television in the iPhone remote.
+Confirmed on a real player: following the player to a new address, the channel link `https://oq.ee/channel/<id>/play` (the format from [Freebox bug 37971](https://dev.freebox.fr/bugs/task/37971)), the on-screen app report, the network search, putting the player to sleep, waking after a night in light standby, and the television in the iPhone remote.
 
 ## Limitations
 

@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events';
 import tls from 'node:tls';
 import type { Logging } from 'homebridge';
+import { discoverPlayers } from '../../discovery/playerDiscovery.ts';
 import type { PlayerCredentials } from '../../pairedPlayerFile.ts';
+import { PlayerAddress } from '../domain/playerAddress.ts';
 import { PlayerTimeout, PlayerUnreachable } from '../domain/player.ts';
 import type { Player, PlayerKey, PlayerState, Wait } from '../domain/player.ts';
 import { splitFrames } from './remoteMessageFrames.ts';
@@ -12,10 +14,12 @@ const REMOTE_PORT = 6466;
 const SILENCE_LIMIT_MS = 15_000;
 const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 10_000;
+const SEARCH_MS = 3_000;
 const UNREACHABLE: PlayerState = { isReady: false, isPowered: false, foregroundApp: undefined, awakeSince: undefined };
 
 export class AndroidTvPlayer implements Player {
-  private readonly host: string;
+  private readonly address: PlayerAddress;
+  private answeredHost: string;
   private readonly credentials: PlayerCredentials;
   private readonly log: Logging;
   private readonly changes = new EventEmitter();
@@ -26,14 +30,15 @@ export class AndroidTvPlayer implements Player {
   private isClosed = false;
 
   constructor(host: string, credentials: PlayerCredentials, log: Logging) {
-    this.host = host;
+    this.address = new PlayerAddress(host);
+    this.answeredHost = host;
     this.credentials = credentials;
     this.log = log;
   }
 
   connect(): void {
     // the player presents a self-signed certificate
-    const socket = tls.connect({ host: this.host, port: REMOTE_PORT, ...this.credentials, rejectUnauthorized: false });
+    const socket = tls.connect({ host: this.address.host(), port: REMOTE_PORT, ...this.credentials, rejectUnauthorized: false });
     this.socket = socket;
     let pending: Buffer = Buffer.alloc(0);
 
@@ -44,7 +49,7 @@ export class AndroidTvPlayer implements Player {
       pending = rest;
       this.receiveFrames(socket, frames);
     });
-    socket.on('error', (error) => this.log.debug(`Player ${this.host}: ${error.message}`));
+    socket.on('error', (error) => this.log.debug(`Player ${this.address.host()}: ${error.message}`));
     socket.on('close', () => this.reconnectLater());
   }
 
@@ -60,6 +65,10 @@ export class AndroidTvPlayer implements Player {
 
   onStateChange(listener: (state: PlayerState) => void): void {
     this.changes.on('change', () => listener(this.current));
+  }
+
+  onMove(listener: (host: string) => void): void {
+    this.changes.on('move', listener);
   }
 
   waitUntil(isReached: (state: PlayerState) => boolean, { timeoutMs, signal, failure }: Wait): Promise<void> {
@@ -129,16 +138,41 @@ export class AndroidTvPlayer implements Player {
 
   // ready only once the power state is known: POWER is a toggle, sent blind it would switch a running player off
   private markReady(isPowered: boolean): void {
-    if (!this.current.isReady) this.log.info(`Player ${this.host} connected`);
+    if (!this.current.isReady) this.log.info(`Player ${this.address.host()} connected`);
+    this.address.markAnswered();
+    this.noticeMove();
     this.reconnectDelayMs = RECONNECT_MIN_MS;
     // a session cannot tell how long the player was awake before it: first seen awake counts as waking
     const awakeSince = isPowered ? (this.current.awakeSince ?? Date.now()) : undefined;
     this.update({ ...this.current, isReady: true, isPowered, awakeSince });
   }
 
+  private noticeMove(): void {
+    const host = this.address.host();
+    if (host === this.answeredHost) return;
+    this.log.info(`Player moved from ${this.answeredHost} to ${host}`);
+    this.answeredHost = host;
+    this.changes.emit('move', host);
+  }
+
   private reconnectLater(): void {
-    if (this.current.isReady) this.log.warn(`Player ${this.host} connection lost, reconnecting`);
+    const wasReady = this.current.isReady;
+    if (wasReady) this.log.warn(`Player ${this.address.host()} connection lost, reconnecting`);
     this.update(UNREACHABLE);
+    if (this.isClosed) return;
+    if (wasReady) return this.connectLater();
+    this.address.markUnanswered();
+    void this.searchThenConnect();
+  }
+
+  // the box can hand the player a new address: follow it through its network announcement
+  private async searchThenConnect(): Promise<void> {
+    const announced = await discoverPlayers(SEARCH_MS);
+    this.address.moveAmong(announced.map((player) => player.host));
+    this.connectLater();
+  }
+
+  private connectLater(): void {
     if (this.isClosed) return;
     this.reconnectTimer = setTimeout(() => this.connect(), this.reconnectDelayMs);
     this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, RECONNECT_MAX_MS);
