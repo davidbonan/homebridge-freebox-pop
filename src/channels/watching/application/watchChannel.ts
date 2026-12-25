@@ -13,7 +13,7 @@ export interface WatchPolicy extends RetryPolicy {
   connectTimeoutMs: number;
   powerTimeoutMs: number;
   settleAfterWakeMs: number;
-  resumeAfterWakeMs: number;
+  reopenAfterWakeMs: number[];
   launchTimeoutMs: number;
 }
 
@@ -23,7 +23,7 @@ export const defaultWatchPolicy: WatchPolicy = {
   connectTimeoutMs: 20_000,
   powerTimeoutMs: 15_000,
   settleAfterWakeMs: 3_000,
-  resumeAfterWakeMs: 10_000,
+  reopenAfterWakeMs: [13_000, 30_000],
   launchTimeoutMs: 15_000,
 };
 
@@ -38,14 +38,20 @@ export function watchChannel(
 async function tuneOnce(player: Player, request: WatchRequest, policy: WatchPolicy): Promise<void> {
   const { signal } = request;
   await wakeUp(player, { ...policy, signal });
-  const isOqeeResuming = msSinceWake(player) < policy.settleAfterWakeMs + policy.resumeAfterWakeMs;
-  if (!isOqeeResuming) return openChannel(player, request, policy);
-
-  await sleep(Math.max(0, policy.settleAfterWakeMs - msSinceWake(player)), undefined, { signal });
-  await openChannel(player, request, policy);
+  await untilAwakeFor(policy.settleAfterWakeMs, player, signal);
   // OQEE resuming from standby goes back to its last channel and drops an early link
-  await sleep(policy.resumeAfterWakeMs, undefined, { signal });
+  const reopenings = policy.reopenAfterWakeMs.filter((afterWakeMs) => afterWakeMs > msSinceWake(player));
   await openChannel(player, request, policy);
+
+  for (const afterWakeMs of reopenings) {
+    await untilAwakeFor(afterWakeMs, player, signal);
+    if (isAsleep(player)) return request.onStep('player put to sleep meanwhile, channel not reopened');
+    await openChannel(player, request, policy);
+  }
+}
+
+async function untilAwakeFor(durationMs: number, player: Player, signal: AbortSignal): Promise<void> {
+  await sleep(Math.max(0, durationMs - msSinceWake(player)), undefined, { signal });
 }
 
 function msSinceWake(player: Player): number {
@@ -53,8 +59,15 @@ function msSinceWake(player: Player): number {
   return awakeSince === undefined ? Infinity : Date.now() - awakeSince;
 }
 
-async function openChannel(player: Player, { channelId, signal }: WatchRequest, policy: WatchPolicy): Promise<void> {
+function isAsleep(player: Player): boolean {
+  const { isReady, isPowered } = player.state();
+  return isReady && !isPowered;
+}
+
+async function openChannel(player: Player, request: WatchRequest, policy: WatchPolicy): Promise<void> {
+  const { channelId, signal, onStep } = request;
   await player.openLink(oqeeChannelLink(channelId));
+  onStep(`channel ${channelId} link sent, player awake for ${Math.round(msSinceWake(player) / 1_000)} s`);
   await player.waitUntil((state) => state.foregroundApp === OQEE_APP, {
     timeoutMs: policy.launchTimeoutMs,
     signal,

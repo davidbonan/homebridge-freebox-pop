@@ -141,7 +141,7 @@ export class AndroidTvPlayer implements Player {
 
   // ready only once the power state is known: POWER is a toggle, sent blind it would switch a running player off
   private markReady(isPowered: boolean): void {
-    if (!this.current.isReady) this.log.info(`Player ${this.address.host()} connected`);
+    this.reportPower(isPowered);
     this.reportedFailure = undefined;
     this.address.markAnswered();
     this.noticeMove();
@@ -149,6 +149,13 @@ export class AndroidTvPlayer implements Player {
     // a session cannot tell how long the player was awake before it: first seen awake counts as waking
     const awakeSince = isPowered ? (this.current.awakeSince ?? Date.now()) : undefined;
     this.update({ ...this.current, isReady: true, isPowered, awakeSince });
+  }
+
+  private reportPower(isPowered: boolean): void {
+    const { isReady, isPowered: wasPowered } = this.current;
+    const host = this.address.host();
+    if (!isReady) this.log.info(`Player ${host} connected, ${isPowered ? 'awake' : 'asleep'}`);
+    else if (isPowered !== wasPowered) this.log.info(`Player ${host} ${isPowered ? 'woke up' : 'went to sleep'}`);
   }
 
   private noticeMove(): void {

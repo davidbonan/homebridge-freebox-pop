@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export interface CommandRun {
   signal: AbortSignal;
+  onStep: (step: string) => void;
   onAttemptFailed: (attempt: number, error: unknown) => void;
 }
 

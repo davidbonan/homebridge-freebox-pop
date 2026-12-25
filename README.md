@@ -16,7 +16,7 @@ When a channel switch is turned on:
 2. If the player is asleep, press Power and wait until it reports being awake.
 3. Open the channel in OQEE through its link, `https://oq.ee/channel/<id>/play`.
 4. Check that OQEE is the app on screen.
-5. If the player woke less than 13 seconds ago, whoever woke it, open the channel again 10 seconds later: OQEE coming out of standby returns to its last channel and can drop the first link.
+5. If the player woke recently, whoever woke it, open the channel again 13 and 30 seconds after the wake: OQEE coming out of standby returns to its last channel and can drop the earlier links. A channel picked by hand with the remote in those 30 seconds is replaced; a player put to sleep in the meantime is left asleep.
 
 If any step fails, the whole sequence is retried, up to 4 attempts with a growing pause. The switch turns itself back off when the sequence ends, whether it succeeded or gave up. The outcome is written to the Homebridge log.
 
@@ -111,6 +111,8 @@ All messages are in the Homebridge log, prefixed with `[FreeboxPop]`.
 |---|---|
 | `Not paired with a player yet` | Pair from the plugin settings, then restart Homebridge. |
 | `Player … connection lost, reconnecting` | Normal when the player sleeps deeply or reboots. Reconnection is automatic. |
+| `Player … woke up` / `went to sleep` | The player changed power state, whoever asked for it. |
+| `channel N link sent, player awake for S s` | OQEE was asked to open the channel. Up to three times after a wake, once otherwise. |
 | `Player moved from … to …` | The box gave the player a new address. It is used and saved from now on. |
 | `attempt N failed, retrying` + `player unreachable` | The player is off the network: check that it is plugged in and in light standby. |
 | `gave up` + `OQEE did not come to the foreground` | The link was sent but OQEE did not open. |

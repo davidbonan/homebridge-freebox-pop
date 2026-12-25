@@ -112,9 +112,10 @@ export class FreeboxPopPlatform implements DynamicPlatformPlugin {
 
   // answers HomeKit at once and works in the background: a command outlasts HomeKit's write timeout
   private async runCommand(name: string, command: (run: CommandRun) => Promise<void>): Promise<void> {
+    const onStep = (step: string) => this.log.info(`${name}: ${step}`);
     const onAttemptFailed = (attempt: number, error: unknown) => this.log.warn(`${name}: attempt ${attempt} failed, retrying`, error);
     try {
-      const outcome = await this.commands.run(name, (signal) => command({ signal, onAttemptFailed }));
+      const outcome = await this.commands.run(name, (signal) => command({ signal, onStep, onAttemptFailed }));
       if (outcome === 'done') this.log.info(`${name}: done`);
     } catch (error) {
       this.log.error(`${name}: gave up`, error);

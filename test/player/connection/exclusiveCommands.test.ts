@@ -8,7 +8,7 @@ import { FakePlayer, commandRun } from '../fakePlayer.ts';
 
 const TF1_LINK = 'https://oq.ee/channel/536/play';
 const patientPower = { attempts: 1, retryDelayMs: 0, connectTimeoutMs: 0, powerTimeoutMs: 500 };
-const patientWatch = { ...patientPower, settleAfterWakeMs: 0, resumeAfterWakeMs: 20, launchTimeoutMs: 0 };
+const patientWatch = { ...patientPower, settleAfterWakeMs: 0, reopenAfterWakeMs: [20], launchTimeoutMs: 0 };
 
 test('a channel asked while the player wakes does not press power again', async () => {
   const player = new FakePlayer({ isPowered: false, powerLagMs: 20 });

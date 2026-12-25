@@ -9,7 +9,7 @@ export const instantPower = { ...instantRetries, connectTimeoutMs: 0, powerTimeo
 const LONG_AGO = 0;
 
 export function commandRun(signal: AbortSignal = new AbortController().signal): CommandRun {
-  return { signal, onAttemptFailed: () => {} };
+  return { signal, onStep: () => {}, onAttemptFailed: () => {} };
 }
 
 interface FakePlayerSetup {
