@@ -56,6 +56,7 @@ const RemoteMessage = protobuf.parse(`
 const ACTIVE_FEATURES = 622;
 const SHORT_PRESS = 3;
 const KEY_CODES: Record<PlayerKey, number> = {
+  home: 3,
   back: 4,
   up: 19,
   down: 20,

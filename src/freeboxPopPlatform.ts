@@ -6,11 +6,13 @@ import { ExclusiveCommands } from './player/connection/domain/exclusiveCommands.
 import type { Player } from './player/connection/domain/player.ts';
 import type { CommandRun } from './player/connection/domain/retriedCommand.ts';
 import { AndroidTvPlayer } from './player/connection/infrastructure/androidTvPlayer.ts';
+import { showPlayerHome } from './player/home/application/showPlayerHome.ts';
 import { readPairedCredentials, readPairedPlayer, writePairedHost } from './player/pairedPlayerFile.ts';
 
 export const PLUGIN_NAME = 'homebridge-freebox-pop';
 export const PLATFORM_NAME = 'FreeboxPop';
 const TELEVISION_NAME = 'Freebox Pop';
+const HOME_SWITCH_NAME = 'Freebox Home';
 // hap's Categories.TV_SET_TOP_BOX, a const enum that cannot be read under verbatimModuleSyntax
 const SET_TOP_BOX_CATEGORY = 35;
 
@@ -55,7 +57,8 @@ export class FreeboxPopPlatform implements DynamicPlatformPlugin {
 
     const channels = this.config.channels ?? [];
     const channelSwitches = channels.map((channel) => this.exposeChannelSwitch(player, channel));
-    this.unregisterAccessoriesNotIn(channelSwitches);
+    const homeSwitch = this.exposeCommandSwitch(HOME_SWITCH_NAME, 'home', (run) => showPlayerHome(player, run));
+    this.unregisterAccessoriesNotIn([...channelSwitches, homeSwitch]);
     this.publishTelevision(player, channels);
   }
 
@@ -74,15 +77,19 @@ export class FreeboxPopPlatform implements DynamicPlatformPlugin {
   }
 
   private exposeChannelSwitch(player: Player, channel: ChannelConfig): PlatformAccessory {
-    const { accessory, isOn } = this.switchAccessory(channel.name, `channel:${channel.oqeeChannelId}`);
+    const { name, oqeeChannelId: channelId } = channel;
+    return this.exposeCommandSwitch(name, `channel:${channelId}`, (run) => watchChannel(player, { ...run, channelId }));
+  }
+
+  private exposeCommandSwitch(name: string, id: string, command: (run: CommandRun) => Promise<void>): PlatformAccessory {
+    const { accessory, isOn } = this.switchAccessory(name, id);
 
     let latestSequence: Promise<void> | undefined;
 
     isOn.updateValue(false);
     isOn.onSet(async (isRequested) => {
-      if (!isRequested) return this.commands.cancel(channel.name);
-      const watch = (run: CommandRun) => watchChannel(player, { ...run, channelId: channel.oqeeChannelId });
-      const sequence = this.runCommand(channel.name, watch);
+      if (!isRequested) return this.commands.cancel(name);
+      const sequence = this.runCommand(name, command);
       latestSequence = sequence;
       void sequence.finally(() => {
         if (latestSequence === sequence) isOn.updateValue(false);

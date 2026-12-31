@@ -7,6 +7,7 @@ export interface PlayerState {
 
 export type PlayerKey =
   | 'power'
+  | 'home'
   | 'up'
   | 'down'
   | 'left'

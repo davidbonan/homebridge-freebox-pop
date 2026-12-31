@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Player, PlayerState } from '../../connection/domain/player.ts';
 
 export interface PowerWait {
@@ -14,6 +15,15 @@ export function wakeUp(player: Player, wait: PowerWait): Promise<void> {
 
 export function putToSleep(player: Player, wait: PowerWait): Promise<void> {
   return togglePowerUnless(player, (state) => !state.isPowered, wait);
+}
+
+export async function untilAwakeFor(durationMs: number, player: Player, signal: AbortSignal): Promise<void> {
+  await sleep(Math.max(0, durationMs - msSinceWake(player)), undefined, { signal });
+}
+
+export function msSinceWake(player: Player): number {
+  const { awakeSince } = player.state();
+  return awakeSince === undefined ? Infinity : Date.now() - awakeSince;
 }
 
 async function togglePowerUnless(

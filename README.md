@@ -1,6 +1,6 @@
 # homebridge-freebox-pop
 
-Homebridge plugin for a **Freebox Pop player**. It exposes one HomeKit switch per TV channel and a television that the iPhone remote can drive. Turning a channel switch on wakes the player and tunes it to that channel, so a HomeKit automation can say "at 8 pm, put TF1 on"; turning the television off puts the player to sleep.
+Homebridge plugin for a **Freebox Pop player**. It exposes one HomeKit switch per TV channel, a switch for the player's home screen and a television that the iPhone remote can drive. Turning a channel switch on wakes the player and tunes it to that channel, so a HomeKit automation can say "at 8 pm, put TF1 on"; turning the television off puts the player to sleep.
 
 It is built to be left alone: the connection to the player is kept alive and repaired in the background, the player is followed when the box gives it a new address, and every command is retried until it is confirmed.
 
@@ -21,6 +21,12 @@ When a channel switch is turned on:
 If any step fails, the whole sequence is retried, up to 4 attempts with a growing pause. The switch turns itself back off when the sequence ends, whether it succeeded or gave up. The outcome is written to the Homebridge log.
 
 Turning a channel switch off cancels the sequence of that channel, and nothing else.
+
+### Home switch
+
+A switch named **Freebox Home** shows the player's own home screen (Android TV), not OQEE. It wakes the player if needed, then sends the Home key, with the same retries as a channel switch, and turns itself back off. It also stops a channel sequence in progress, so the channel is not opened again over the home screen.
+
+### One command at a time
 
 Only one command runs at a time: a new one, from a switch or from the television, cancels the one in progress. A Power press already sent is seen through first, so that a scene turning the television on and picking a channel presses Power once.
 
@@ -122,7 +128,7 @@ All messages are in the Homebridge log, prefixed with `[FreeboxPop]`.
 - **The television's volume buttons and inputs.** The remote drives the player, but these two have not been checked one by one.
 - **Turning the television on after a night of standby.** It opens a channel the way a channel switch does, which is known to turn the TV on, but the power button itself has not been checked yet.
 
-Confirmed on a real player: following the player to a new address, the channel link `https://oq.ee/channel/<id>/play` (the format from [Freebox bug 37971](https://dev.freebox.fr/bugs/task/37971)), the on-screen app report, the network search, putting the player to sleep, waking after a night in light standby, and the television in the iPhone remote.
+Confirmed on a real player: the home switch, following the player to a new address, the channel link `https://oq.ee/channel/<id>/play` (the format from [Freebox bug 37971](https://dev.freebox.fr/bugs/task/37971)), the on-screen app report, the network search, putting the player to sleep, waking after a night in light standby, and the television in the iPhone remote.
 
 ## Limitations
 
@@ -148,6 +154,7 @@ src/channels/watching/
   application/              watchChannel: wake, open the channel, check
 src/player/
   connection/               Player contract, retries, one command at a time, Android TV Remote session
+  home/                     showPlayerHome: wake, Home key
   power/                    wake and sleep, turnPlayerOn / turnPlayerOff
   discovery/                mDNS search for players
   pairing/                  pairing with a player

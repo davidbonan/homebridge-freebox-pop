@@ -1,8 +1,7 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import type { Player } from '../../../player/connection/domain/player.ts';
 import { retried } from '../../../player/connection/domain/retriedCommand.ts';
 import type { CommandRun, RetryPolicy } from '../../../player/connection/domain/retriedCommand.ts';
-import { wakeUp } from '../../../player/power/domain/playerPower.ts';
+import { msSinceWake, untilAwakeFor, wakeUp } from '../../../player/power/domain/playerPower.ts';
 import { OQEE_APP, oqeeChannelLink } from '../domain/oqee.ts';
 
 export interface WatchRequest extends CommandRun {
@@ -48,15 +47,6 @@ async function tuneOnce(player: Player, request: WatchRequest, policy: WatchPoli
     if (isAsleep(player)) return request.onStep('player put to sleep meanwhile, channel not reopened');
     await openChannel(player, request, policy);
   }
-}
-
-async function untilAwakeFor(durationMs: number, player: Player, signal: AbortSignal): Promise<void> {
-  await sleep(Math.max(0, durationMs - msSinceWake(player)), undefined, { signal });
-}
-
-function msSinceWake(player: Player): number {
-  const { awakeSince } = player.state();
-  return awakeSince === undefined ? Infinity : Date.now() - awakeSince;
 }
 
 function isAsleep(player: Player): boolean {
